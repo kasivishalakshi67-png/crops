@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Crop Prediction</title>
+  <style>
+:root { --bg:#eef3e8; --card:#fff; --ink:#1f2d1c; --leaf:#2f6b2f; --soil:#8a5a2b; --line:#c9d6bf; }
+* { box-sizing: border-box; }
+body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.5 system-ui, sans-serif; border-top:10px solid var(--soil); }
+main { max-width:620px; margin:auto; padding:24px 16px; }
+h1 { color:var(--leaf); margin-bottom:4px; line-height:1.2; }
+form { display:grid; grid-template-columns:repeat(auto-fit, minmax(180px,1fr)); gap:14px; background:var(--card); padding:18px; border:1px solid var(--line); border-radius:8px; }
+label { display:flex; flex-direction:column; font-size:14px; }
+input { font:inherit; padding:8px; border:1px solid var(--line); border-radius:4px; }
+button { grid-column:1/-1; font:inherit; font-weight:600; padding:11px; background:var(--leaf); color:#fff; border:0; border-radius:4px; cursor:pointer; }
+input:focus-visible, button:focus-visible { outline:3px solid var(--soil); }
+.crop { margin-top:14px; }
+.bar { height:12px; background:var(--line); border-radius:6px; overflow:hidden; }
+.bar div { height:100%; background:var(--leaf); }
+.note { font-size:13px; opacity:.75; margin-top:24px; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Which crop suits your field?</h1>
+    <p>Enter your soil test and local weather values.</p>
+    <form id="form"></form>
+    <section id="result" aria-live="polite"></section>
+    <p class="note">Estimates from typical growing ranges. Confirm with a local agriculture officer before sowing.</p>
+  </main>
+  <script>
+// key, label, sample value, min allowed, max allowed
+const fields = [
+  ["n", "Nitrogen, N (kg/ha)", 90, 0, 300],
+  ["p", "Phosphorus, P (kg/ha)", 45, 0, 200],
+  ["k", "Potassium, K (kg/ha)", 40, 0, 300],
+  ["temp", "Temperature (°C)", 27, 0, 50],
+  ["hum", "Humidity (%)", 80, 0, 100],
+  ["ph", "Soil pH", 6.5, 0, 14],
+  ["rain", "Seasonal rainfall (mm)", 1200, 0, 4000]
+];
+
+// Approximate ideal [low, high] for each field, in the order above.
+// Tune these using data for your region.
+const crops = {
+  Rice:      [[80,120],[40,60],[40,60],[22,32],[70,90],[5.5,7],[1000,2000]],
+  Wheat:     [[100,150],[50,70],[40,60],[12,25],[40,70],[6,7.5],[400,900]],
+  Maize:     [[100,150],[50,75],[40,60],[20,30],[50,75],[5.8,7.5],[500,1000]],
+  Cotton:    [[80,120],[40,60],[40,60],[22,35],[50,70],[6,8],[600,1200]],
+  Groundnut: [[10,30],[40,60],[30,60],[24,32],[50,70],[6,7],[500,1000]],
+  Chickpea:  [[15,30],[40,60],[20,40],[15,28],[30,60],[6,8],[300,700]],
+  Sugarcane: [[150,250],[60,100],[60,120],[22,35],[65,85],[6,7.5],[1200,2200]]
+};
+
+const form = document.getElementById("form");
+form.innerHTML = fields.map(([key, label, value, min, max]) =>
+  `<label>${label}<input type="number" step="any" name="${key}" value="${value}" min="${min}" max="${max}" required></label>`
+).join("") + `<button>Predict crop</button>`;
+
+// 1 inside the range, falling towards 0 the further outside it is
+function fit(value, [low, high]) {
+  const gap = value < low ? low - value : value > high ? value - high : 0;
+  return Math.max(0, 1 - gap / (high - low));
+}
+
+form.addEventListener("submit", event => {
+  event.preventDefault();
+  const values = fields.map(([key]) => Number(form.elements[key].value));
+  const top = Object.entries(crops)
+    .map(([name, ranges]) => ({
+      name,
+      score: Math.round(ranges.reduce((sum, r, i) => sum + fit(values[i], r), 0) / ranges.length * 100)
+    }))
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 3);
+
+  document.getElementById("result").innerHTML = "<h2>Best matches</h2>" + top.map(c =>
+    `<div class="crop"><strong>${c.name}</strong>: ${c.score}% match<div class="bar"><div style="width:${c.score}%"></div></div></div>`
+  ).join("");
+});
+  </script>
+</body>
+</html>
